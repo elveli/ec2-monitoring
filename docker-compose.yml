@@ -1,0 +1,63 @@
+version: "3.7"
+services:
+  # 1. Grafana UI (Port 3000)
+  grafana:
+    image: grafana/grafana:latest
+    container_name: grafana
+    ports:
+      - "3000:3000"
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./config/grafana/datasource.yml:/etc/grafana/provisioning/datasources/datasource.yml
+    restart: unless-stopped
+    user: "472" # Standard Grafana user ID
+    networks:
+      - loki-net
+
+  # 2. Loki Log Aggregator (Port 3100)
+  loki:
+    image: grafana/loki:latest
+    container_name: loki
+    ports:
+      - "3100:3100"
+    command: -config.file=/etc/loki/config.yml
+    volumes:
+      - loki-data:/loki
+      - ./config/loki-config.yml:/etc/loki/config.yml
+    restart: unless-stopped
+    networks:
+      - loki-net
+
+  # 3. Promtail Log Shipper (No public port needed)
+  promtail:
+    image: grafana/promtail:latest
+    container_name: promtail
+    command: -config.file=/etc/promtail/config.yml
+    volumes:
+      - /var/log:/var/log # For system logs
+      - /home/ubuntu/nodejs_loki_app/logs:/var/log/nodejs # For application logs
+      - ./config/promtail-config.yml:/etc/promtail/config.yml
+    restart: unless-stopped
+    networks:
+      - loki-net
+
+  # 4. Simple Node.js UI App (Port 80)
+  nodejs-app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: nodejs-app
+    ports:
+      - "80:80"
+    volumes:
+      - /home/ubuntu/nodejs_loki_app/logs:/usr/src/app/logs # Map container log folder to host log folder
+    restart: unless-stopped
+    networks:
+      - loki-net
+
+networks:
+  loki-net:
+
+volumes:
+  grafana-data:
+  loki-data:
